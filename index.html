@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KAI TỒ REVIEW AI – Phụ Đề & Dịch Video Tiếng Trung (100% Web AI)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="38" height="38">
+          <defs>
+            <linearGradient id="kaitoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#3b82f6" />
+              <stop offset="55%" stop-color="#8b5cf6" />
+              <stop offset="100%" stop-color="#ec4899" />
+            </linearGradient>
+          </defs>
+          <rect x="3" y="3" width="42" height="42" rx="12" fill="#0b1024" stroke="url(#kaitoGrad)" stroke-width="2.5" />
+          <path d="M15 14v20M26 14l-9 10 9 10M31 16l6 8-6 8" stroke="url(#kaitoGrad)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">KAI TỒ REVIEW AI</div>
+        <div class="brand-sub">Chạy trực tiếp trên GitHub Pages • Không cần cài Python hay Server</div>
+      </div>
+    </div>
+
+    <div class="badge-bar">
+      <span id="gpuBadge" class="status-pill status-ok">⚡ WebGPU / Trình duyệt sẵn sàng</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. TẢI VIDEO & CẤU HÌNH -->
+    <section class="card">
+      <div class="section-head">
+        <h2>1. Tải Video & Nhận Diện Lời Thoại Tiếng Trung</h2>
+        <span class="hint">Hỗ trợ MP4, MKV, MOV, AVI • Xử lý trực tiếp trên trình duyệt</span>
+      </div>
+
+      <div id="dropZone" class="drop-zone" tabindex="0">
+        <input id="videoFileInput" type="file" accept=".mp4,.mkv,.mov,.avi,video/*" hidden />
+        <div class="drop-icon">🎬</div>
+        <p class="drop-main">Kéo thả video vào đây hoặc <button id="browseBtn" type="button" class="link-btn">chọn video từ máy</button></p>
+        <p class="drop-note">Định dạng MP4, MKV, MOV, AVI • Tự động tách âm thanh và nhận diện lời thoại</p>
+      </div>
+
+      <div id="videoMetaBox" class="meta-grid hidden">
+        <div class="meta-item"><span>Tên video:</span><strong id="metaName">-</strong></div>
+        <div class="meta-item"><span>Dung lượng:</span><strong id="metaSize">-</strong></div>
+        <div class="meta-item"><span>Thời lượng:</span><strong id="metaDuration">Đang đọc...</strong></div>
+        <div class="meta-item"><span>Định dạng:</span><strong id="metaType">-</strong></div>
+      </div>
+
+      <div id="alertBox" class="alert hidden" role="alert"></div>
+
+      <div class="config-grid">
+        <div class="field">
+          <label for="languageSelect">Ngôn ngữ nhận diện</label>
+          <select id="languageSelect">
+            <option value="chinese" selected>Tiếng Trung (Khuyên dùng)</option>
+            <option value="auto">Tự động nhận diện</option>
+            <option value="english">Tiếng Anh</option>
+            <option value="vietnamese">Tiếng Việt</option>
+            <option value="japanese">Tiếng Nhật</option>
+            <option value="korean">Tiếng Hàn</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="modelSelect">Mô hình Whisper AI (Miễn phí trên Web)</label>
+          <select id="modelSelect">
+            <option value="Xenova/whisper-small" selected>Whisper Small (Nhanh & chuẩn tiếng Trung ~240MB)</option>
+            <option value="Xenova/whisper-base">Whisper Base (Siêu nhẹ ~140MB)</option>
+            <option value="Xenova/whisper-medium">Whisper Medium (Chi tiết cao ~750MB, cần máy mạnh)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="chunkSecSelect">Độ dài mỗi đoạn chia câu</label>
+          <select id="chunkSecSelect">
+            <option value="15">15 giây / đoạn (Phụ đề ngắn gọn)</option>
+            <option value="25" selected>25 giây / đoạn (Cân bằng)</option>
+            <option value="30">30 giây / đoạn (Tiêu chuẩn)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button id="startTranscribeBtn" class="btn btn-primary" type="button" disabled>
+          🚀 Bắt Đầu Nhận Diện & Tạo SRT Tiếng Trung
+        </button>
+        <button id="translateAllBtn" class="btn btn-secondary" type="button" disabled>
+          🌐 Dịch Toàn Bộ Sang Tiếng Việt
+        </button>
+        <button id="clearSessionBtn" class="btn btn-ghost" type="button">
+          🗑️ Xóa phiên làm việc
+        </button>
+      </div>
+
+      <div id="progressBox" class="progress-box hidden">
+        <div class="progress-top">
+          <span id="progressStage">Đang chuẩn bị...</span>
+          <span id="progressPercent">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressBar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div id="progressDetail" class="progress-detail">Lần đầu chạy sẽ tải mô hình AI vào bộ nhớ đệm trình duyệt.</div>
+      </div>
+    </section>
+
+    <!-- 2. XEM VIDEO & QUẢN LÝ PHỤ ĐỀ 2 CỘT -->
+    <section class="card">
+      <div class="section-head">
+        <h2>2. Xem Video & Chỉnh Sửa Phụ Đề (2 Cột)</h2>
+        <div class="toolbar-inline">
+          <input id="searchInput" type="search" placeholder="🔍 Tìm kiếm lời thoại Trung / Việt..." />
+          <input id="glossaryInput" type="text" placeholder="Giữ tên nhân vật, vd: Lâm Uyên=Lâm Uyên, Lục Thời=Lục Thời" />
+        </div>
+      </div>
+
+      <div class="player-sub-wrap">
+        <div class="player-col">
+          <video id="videoPlayer" controls preload="metadata"></video>
+          <div class="active-sub-banner">
+            <div class="active-zh" id="liveZhText">Chưa có phụ đề đang phát</div>
+            <div class="active-vi" id="liveViText">Bấm vào dòng phụ đề bất kỳ bên phải để phát đúng thời điểm</div>
+          </div>
+        </div>
+
+        <div class="sub-table-col">
+          <div class="col-headers">
+            <div># & Thời gian</div>
+            <div>🇨🇳 Phụ đề Tiếng Trung</div>
+            <div>🇻🇳 Phụ đề Tiếng Việt</div>
+            <div>Thao tác</div>
+          </div>
+          <div id="subtitleList" class="subtitle-list">
+            <div class="empty-state">Chưa có phụ đề. Hãy chọn video và bấm <strong>Bắt Đầu Nhận Diện</strong>.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. TẢI KẾT QUẢ -->
+    <section class="card">
+      <div class="section-head">
+        <h2>3. Tải File Phụ Đề Kết Quả</h2>
+        <span class="hint">Tự động lưu chỉnh sửa trong trình duyệt • Xuất chuẩn UTF-8</span>
+      </div>
+
+      <div class="download-grid">
+        <button id="dlSrtZhBtn" class="btn btn-outline" type="button" disabled>⬇️ Tải SRT Tiếng Trung (.srt)</button>
+        <button id="dlSrtViBtn" class="btn btn-outline" type="button" disabled>⬇️ Tải SRT Tiếng Việt (.srt)</button>
+        <button id="dlTxtZhBtn" class="btn btn-outline" type="button" disabled>⬇️ Tải TXT Tiếng Trung (.txt)</button>
+        <button id="dlTxtViBtn" class="btn btn-outline" type="button" disabled>⬇️ Tải TXT Tiếng Việt (.txt)</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
