@@ -160,7 +160,6 @@ function validateAndLoadVideo(file) {
   };
 }
 
-// Tách & chuyển đổi âm thanh video sang chuẩn Mono 16kHz Float32Array cho Whisper
 async function extractMono16kAudio(file) {
   setProgress(8, "Đang trích xuất âm thanh từ video...", "Đọc dữ liệu âm thanh trực tiếp trên trình duyệt");
   const arrayBuffer = await file.arrayBuffer();
@@ -208,54 +207,83 @@ async function startTranscribe() {
 
   try {
     const audioData = await extractMono16kAudio(state.file);
+    const sampleRate = 16000;
+    const blockSeconds = 60;
+    const blockSamples = blockSeconds * sampleRate;
+    const totalBlocks = Math.ceil(audioData.length / blockSamples);
+
     const modelName = els.modelSelect.value;
     const chunkLen = Number(els.chunkSecSelect.value) || 25;
     const lang = els.languageSelect.value;
 
     const transcriber = await getWhisperPipeline(modelName);
-    setProgress(48, "AI đang nghe và tạo phụ đề tiếng Trung...", "Đang phân tích lời thoại theo từng mốc thời gian...");
+    const allSegments = [];
 
-    const options = {
-      chunk_length_s: chunkLen,
-      stride_length_s: 4,
-      return_timestamps: true,
-      task: "transcribe",
-    };
-    if (lang !== "auto") {
-      options.language = lang;
-    }
+    for (let b = 0; b < totalBlocks; b++) {
+      const startSample = b * blockSamples;
+      const endSample = Math.min(audioData.length, startSample + blockSamples);
+      const sliceAudio = audioData.subarray(startSample, endSample);
+      const offsetSec = startSample / sampleRate;
 
-    const output = await transcriber(audioData, options);
-    const chunks = Array.isArray(output.chunks) ? output.chunks : [];
+      const basePct = 45 + (b / totalBlocks) * 52;
+      setProgress(
+        basePct,
+        `Đang nhận diện khúc ${b + 1}/${totalBlocks}...`,
+        `Đã xử lý tới phút ${Math.floor(offsetSec / 60)}:${String(Math.floor(offsetSec % 60)).padStart(2, "0")}`
+      );
 
-    if (!chunks.length && output.text) {
-      chunks.push({ text: output.text, timestamp: [0, els.videoPlayer.duration || 5] });
-    }
+      const options = {
+        chunk_length_s: chunkLen,
+        stride_length_s: 3,
+        return_timestamps: true,
+        task: "transcribe",
+      };
+      if (lang !== "auto") {
+        options.language = lang;
+      }
 
-    state.segments = chunks
-      .map((ch, idx) => {
-        const start = Array.isArray(ch.timestamp) && ch.timestamp[0] != null ? Number(ch.timestamp[0]) : idx * 5;
-        const end =
+      const output = await transcriber(sliceAudio, options);
+      const chunks = Array.isArray(output.chunks) ? output.chunks : [];
+
+      if (!chunks.length && output.text) {
+        chunks.push({
+          text: output.text,
+          timestamp: [0, (endSample - startSample) / sampleRate],
+        });
+      }
+
+      chunks.forEach((ch, idx) => {
+        const localStart = Array.isArray(ch.timestamp) && ch.timestamp[0] != null ? Number(ch.timestamp[0]) : idx * 4;
+        const localEnd =
           Array.isArray(ch.timestamp) && ch.timestamp[1] != null
             ? Number(ch.timestamp[1])
-            : start + 4;
-        return {
-          index: idx + 1,
-          start: Number(start.toFixed(2)),
-          end: Number(Math.max(start + 0.5, end).toFixed(2)),
-          zh: (ch.text || "").trim(),
-          vi: "",
-        };
-      })
-      .filter((s) => s.zh.length > 0);
+            : localStart + 4;
+        const absStart = offsetSec + localStart;
+        const absEnd = Math.max(absStart + 0.5, offsetSec + localEnd);
+        const text = (ch.text || "").trim();
 
+        if (text) {
+          allSegments.push({
+            index: allSegments.length + 1,
+            start: Number(absStart.toFixed(2)),
+            end: Number(absEnd.toFixed(2)),
+            zh: text,
+            vi: "",
+          });
+        }
+      });
+    }
+
+    state.segments = allSegments;
     saveSession();
     renderSubtitles();
     updateExportButtons();
     setProgress(100, "Hoàn tất tạo phụ đề tiếng Trung!", `Đã nhận diện ${state.segments.length} câu thoại.`);
   } catch (err) {
     console.error(err);
-    showAlert(`Lỗi nhận diện trên trình duyệt: ${err.message || err}. Nếu video quá dài hoặc định dạng MKV/AVI không được trình duyệt hỗ trợ giải mã âm thanh, hãy chuyển sang MP4 hoặc chọn mô hình Whisper Base.`);
+    showAlert(
+      `Lỗi nhận diện trên trình duyệt: ${err.message || err}. Hãy chọn mô hình Whisper Base và nhấn Ctrl + F5 để giải phóng bộ nhớ rồi thử lại.`
+    );
     setProgress(0, "Xử lý bị gián đoạn", "");
   } finally {
     els.startTranscribeBtn.disabled = false;
@@ -284,7 +312,6 @@ function applyGlossary(text, pairs) {
   return out;
 }
 
-// Dịch miễn phí tiếng Trung -> tiếng Việt bằng endpoint dịch công cộng miễn phí (không cần API key)
 async function translateLineFree(zhText) {
   const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=vi&dt=t&q=${encodeURIComponent(zhText)}`;
   const res = await fetch(url);
